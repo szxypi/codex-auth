@@ -30,6 +30,7 @@ var sharedCodexProfileLinks = []string{
 	"hooks",
 	"prompts",
 	"plugins",
+	"packages",
 	"statusline",
 }
 
@@ -298,6 +299,11 @@ func (a *App) linkProfileUserConfig(profileDir, srcCodex string) {
 	for _, name := range sharedCodexProfileLinks {
 		src := filepath.Join(srcCodex, name)
 		dst := filepath.Join(profileDir, name)
+		if name == "packages" {
+			if _, err := os.Stat(src); err == nil {
+				pruneUninitializedPackagesDir(dst)
+			}
+		}
 		if err := linkSharedEntry(dst, src); err != nil {
 			a.warn("link %s: %v", name, err)
 		}
@@ -519,6 +525,41 @@ func removeDanglingSymlink(path string) {
 	}
 	if _, statErr := os.Stat(path); statErr != nil {
 		_ = os.Remove(path)
+	}
+}
+
+// pruneUninitializedPackagesDir removes an empty or 0-byte-lock-only packages
+// skeleton left by a failed app-server-daemon bootstrap so it can be replaced
+// by a symlink to ~/.codex/packages.
+func pruneUninitializedPackagesDir(path string) {
+	info, err := os.Lstat(path)
+	if err != nil || info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
+		return
+	}
+	hasContent := false
+	err = filepath.WalkDir(path, func(p string, d os.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			hasContent = true
+			return walkErr
+		}
+		if p == path {
+			return nil
+		}
+		if d.Type()&os.ModeSymlink != 0 {
+			hasContent = true
+			return filepath.SkipAll
+		}
+		if !d.IsDir() {
+			fi, fiErr := d.Info()
+			if fiErr != nil || fi.Size() > 0 {
+				hasContent = true
+				return filepath.SkipAll
+			}
+		}
+		return nil
+	})
+	if err == nil && !hasContent {
+		_ = os.RemoveAll(path)
 	}
 }
 

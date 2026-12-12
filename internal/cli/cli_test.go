@@ -277,13 +277,17 @@ func TestRunProfileIsolationAndTokenSync(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(codexHome, "skills", "my-skill"), 0o700); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.MkdirAll(filepath.Join(codexHome, "packages", "app-server-daemon"), 0o700); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.MkdirAll(filepath.Join(codexHome, "sessions"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 
-	// Pre-populate profile with newer refreshed token to verify sync-back to store.
+	// Pre-populate profile with newer refreshed token to verify sync-back to store,
+	// plus an uninitialized empty packages/app-server-daemon directory that should be replaced.
 	profDir := app.Store.ProfileDir(res.Account.ID)
-	if err := os.MkdirAll(profDir, 0o700); err != nil {
+	if err := os.MkdirAll(filepath.Join(profDir, "packages", "app-server-daemon"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(profDir, "auth.json"), rawNew, 0o600); err != nil {
@@ -319,6 +323,9 @@ func TestRunProfileIsolationAndTokenSync(t *testing.T) {
 	}
 	if _, err := os.Lstat(filepath.Join(profDir, "skills", "my-skill")); err != nil {
 		t.Fatalf("expected skill symlinked: %v", err)
+	}
+	if info, err := os.Lstat(filepath.Join(profDir, "packages")); err != nil || info.Mode()&os.ModeSymlink == 0 {
+		t.Fatalf("expected packages symlinked (err=%v)", err)
 	}
 	if _, err := os.Lstat(filepath.Join(profDir, "sessions")); err != nil {
 		t.Fatalf("expected sessions symlinked: %v", err)
